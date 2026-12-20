@@ -25,6 +25,12 @@ async def handle_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     await update.message.reply_text(START_MESSAGE)
 
 
+async def handle_non_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    await update.message.reply_text(
+        "I can only understand text questions right now - try typing your question instead."
+    )
+
+
 async def handle_text_message_direct(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     user_id = update.effective_user.id
     chat_id = update.effective_chat.id
@@ -58,4 +64,5 @@ def build_webhook_application(token: str) -> Application:
     application = Application.builder().token(token).build()
     application.add_handler(CommandHandler("start", handle_start))
     application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_text_message_direct))
+    application.add_handler(MessageHandler(~filters.COMMAND & ~filters.TEXT, handle_non_text_message))
     return application

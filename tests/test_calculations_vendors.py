@@ -46,6 +46,38 @@ def test_total_outstanding_matches_sum_of_invoice_balances(ingested_session):
     assert r.result["total_outstanding"] == Decimal("4211215.50")  # from Vendor payables sheet's own Total row
 
 
+def test_overdue_amount_excludes_not_yet_due_portion_of_same_vendor(ingested_session):
+    """Phase 9 independent-verification catch: a vendor can have BOTH an
+    overdue amount and a separate not-yet-due amount at once (e.g. Malnad
+    Oil Mills Pvt Ltd: ₹328,566 total outstanding, but only ₹98,143.50 is
+    actually overdue). The total for overdue_only must be the overdue
+    PORTION only, independently verified against the sum of the workbook's
+    own four overdue-bucket columns: ₹1,860,082.70 across 31 vendors - not
+    those vendors' full outstanding balance (₹2,995,536.60, the bug's
+    wrong answer, caught only once an independent recomputation from the
+    raw sheet was done rather than trusting the app's own self-consistency)."""
+    r = get_vendor_outstanding(ingested_session, as_of=date(2026, 11, 30), overdue_only=True)
+    assert r.result["total_outstanding"] == Decimal("1860082.70")
+    assert r.result["vendor_count"] == 31
+
+
+def test_overdue_amount_matches_workbooks_own_overdue_buckets_per_vendor(ingested_session):
+    """Vendor-by-vendor cross-check (not just the aggregate) against the
+    workbook's own four overdue-bucket columns in Vendor payables."""
+    from app.db.models import VendorPayablesSnapshot
+    from sqlalchemy import select
+
+    r = get_vendor_outstanding(ingested_session, as_of=date(2026, 11, 30))
+    computed = {v["vendor_id"]: v["overdue_amount"] for v in r.result["vendors"]}
+
+    checked = 0
+    for snap in ingested_session.scalars(select(VendorPayablesSnapshot)):
+        expected = snap.overdue_1_30 + snap.overdue_31_60 + snap.overdue_61_90 + snap.overdue_90_plus
+        assert computed.get(snap.vendor_id) == expected, f"Mismatch for {snap.vendor_id}"
+        checked += 1
+    assert checked == 50
+
+
 def test_overdue_only_filters_correctly(ingested_session):
     r = get_vendor_outstanding(ingested_session, as_of=date(2026, 11, 30), overdue_only=True)
     for vendor in r.result["vendors"]:

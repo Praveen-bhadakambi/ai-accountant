@@ -38,6 +38,16 @@ def test_overdue_only_liability_is_smaller_than_all_outstanding(ingested_session
     assert overdue.result["total_vendor_liabilities"] <= everything.result["total_vendor_liabilities"]
 
 
+def test_overdue_liability_matches_independent_recomputation_from_workbook(ingested_session):
+    """Phase 9: independently verified against the sum of the workbook's
+    own four overdue-bucket columns in Vendor payables (₹1,860,082.70) -
+    not the vendors' full outstanding balance (₹2,995,536.60), which was
+    this calculation's actual (now-fixed) bug."""
+    r = get_cash_position(ingested_session, as_of=date(2026, 11, 30), overdue_only=True)
+    assert r.result["total_vendor_liabilities"] == Decimal("1860082.70")
+    assert r.result["projected_balance_after_payment"] == Decimal("19165031.95") - Decimal("1860082.70")
+
+
 def test_projected_balance_equals_cash_minus_liabilities(ingested_session):
     r = get_cash_position(ingested_session, as_of=date(2026, 11, 30), overdue_only=True)
     expected = r.result["cash_available"] - r.result["total_vendor_liabilities"]

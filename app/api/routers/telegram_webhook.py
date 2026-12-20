@@ -51,8 +51,18 @@ async def telegram_webhook(
         logger.warning("Telegram webhook called with missing/incorrect secret token.")
         raise HTTPException(status_code=401, detail="Invalid webhook secret.")
 
+    try:
+        data = await request.json()
+    except Exception as e:
+        logger.warning("Telegram webhook received malformed JSON: %s", e)
+        raise HTTPException(status_code=400, detail="Malformed request body.")
+
     application = await _get_application()
-    data = await request.json()
-    update = Update.de_json(data, application.bot)
+    try:
+        update = Update.de_json(data, application.bot)
+    except Exception as e:
+        logger.warning("Telegram webhook received a body that isn't a valid Update: %s", e)
+        raise HTTPException(status_code=400, detail="Not a valid Telegram update.")
+
     await application.process_update(update)
     return {"ok": True}

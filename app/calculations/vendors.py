@@ -82,15 +82,26 @@ def get_vendor_outstanding(
         overdue = None
         days_overdue = None
         overdue_reason = None
+        overdue_amount = Decimal("0")
         if as_of is not None:
             open_invoices = [i for i in inv_list if i.balance_due > 0]
             dated = [i for i in open_invoices if i.due_date is not None]
             undated = [i for i in open_invoices if i.due_date is None]
             unknown_due_date_count += len(undated)
-            if dated:
-                most_overdue = max(dated, key=lambda i: (as_of - i.due_date).days)
+            # A vendor can have BOTH overdue and not-yet-due invoices at
+            # once (confirmed in the real data, e.g. Malnad Oil Mills:
+            # ₹328,566 total outstanding, only ₹98,143.50 actually overdue).
+            # overdue_amount sums ONLY the invoices that are themselves
+            # past due - never the vendor's whole balance - so "what do we
+            # owe overdue vendors" doesn't silently include money not yet due.
+            overdue_invoices = [i for i in dated if i.due_date < as_of]
+            overdue_amount = sum((i.balance_due for i in overdue_invoices), Decimal("0"))
+            if overdue_invoices:
+                most_overdue = max(overdue_invoices, key=lambda i: (as_of - i.due_date).days)
                 days_overdue = (as_of - most_overdue.due_date).days
-                overdue = days_overdue > 0
+                overdue = True
+            elif dated:
+                overdue = False  # has open, dated invoices, but none are past due yet
             elif open_invoices:
                 # Has unpaid balance, but every open invoice is missing a
                 # parseable due date - genuinely unknown, not inapplicable.
@@ -114,6 +125,7 @@ def get_vendor_outstanding(
             "invoiced": invoiced,
             "paid": paid,
             "outstanding": outstanding,
+            "overdue_amount": overdue_amount,
             "status": status,
             "overdue": overdue,
             "overdue_reason": overdue_reason,
@@ -150,13 +162,22 @@ def get_vendor_outstanding(
         result={
             "as_of": as_of.isoformat() if as_of else None,
             "vendor_count": len(results),
-            "total_outstanding": sum((r["outstanding"] for r in results), Decimal("0")),
+            # When filtering to overdue vendors, the meaningful total is
+            # what's actually overdue, not those vendors' entire balance
+            # (which may include not-yet-due amounts too) - see
+            # overdue_amount above for why this distinction is real.
+            "total_outstanding": sum(
+                (r["overdue_amount"] if overdue_only else r["outstanding"] for r in results), Decimal("0")
+            ),
             "vendors": results,
         },
         assumptions=[
             "Computed fresh from Purchase invoices (Invoice total - Amount paid per invoice), "
             "not from the workbook's own 'Vendor payables' report, which is used only as a cross-check.",
             "overdue is null (unknown), not False, when an open invoice has no parseable due date.",
+            "When overdue_only is set, total_outstanding and each vendor's figure reported is the overdue "
+            "PORTION of their balance only - a vendor can simultaneously have an overdue amount and a "
+            "separate not-yet-due amount; the latter is excluded here even though it's part of 'outstanding'.",
         ],
         warnings=warnings,
         sources=[

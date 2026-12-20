@@ -32,6 +32,16 @@ async def handle_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
     await update.message.reply_text(START_MESSAGE)
 
 
+async def handle_non_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Invalid-input handling (Phase 9): a photo, sticker, voice note, etc.
+    - anything that isn't plain text - previously got silently ignored (no
+    handler was registered for it at all). Now gets a clear reply instead
+    of looking like the bot is broken or offline."""
+    await update.message.reply_text(
+        "I can only understand text questions right now - try typing your question instead."
+    )
+
+
 async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     user_id = update.effective_user.id
     chat_id = update.effective_chat.id
@@ -85,4 +95,9 @@ def build_application() -> Application:
     application = Application.builder().token(TELEGRAM_BOT_TOKEN).build()
     application.add_handler(CommandHandler("start", handle_start))
     application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_text_message))
+    # Catches anything that reaches a chat but isn't text or /start (photos,
+    # stickers, voice notes, etc.) - must be registered AFTER the text
+    # handler above, since PTB tries handlers in registration order and
+    # stops at the first one whose filter matches.
+    application.add_handler(MessageHandler(~filters.COMMAND & ~filters.TEXT, handle_non_text_message))
     return application
