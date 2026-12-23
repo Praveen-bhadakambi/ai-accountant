@@ -114,6 +114,8 @@ Every mandatory and bonus financial question was independently recomputed direct
 
 > **You:** Which vendors haven't we paid, and how much do we owe them?
 > **Bot:** We have 50 vendors with a total of ₹4,211,215.50 still outstanding. The only vendors with no payment at all are Sri Renuka Dairy Products Agencies (₹288,970.50), Green Valley Beverages (₹208,222.80)...
+> **YOU:** Compare Zomato payouts to sales for each outlet in October, which gap is biggest?
+> "What about September?" — to show the follow-up/conversation-memory feature working.
 >
 > Source: purchase_invoices (150 rows)
 
